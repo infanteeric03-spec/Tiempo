@@ -96,10 +96,14 @@ h1,h2{font-family:var(--font-display);margin:0;font-weight:700;text-wrap:balance
 
 /* Pestañas y vista de playas */
 .view{display:flex;flex-direction:column;gap:16px}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--surface-2);border-radius:14px}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:4px;padding:4px;background:var(--surface-2);border-radius:14px}
 .tabbtn{font:inherit;font-weight:600;color:var(--muted);background:none;border:0;border-radius:10px;padding:10px 8px;cursor:pointer}
 .tabbtn[aria-current="page"]{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
 .tabbtn:focus-visible,.chip:focus-visible,.bh:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.setrow{padding-inline:16px;flex-wrap:wrap}
+.setcheck{display:flex;align-items:center;gap:10px;padding:4px 16px 10px;cursor:pointer}
+.setcheck input{width:20px;height:20px;accent-color:var(--accent);margin:0}
+.sethint{margin:0}
 .chips{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px}
 .chip{flex:none;font:inherit;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-radius:999px;padding:7px 12px;cursor:pointer}
 .chip[aria-pressed="true"]{background:var(--accent);color:var(--accent-fg);border-color:var(--accent)}
@@ -218,7 +222,8 @@ section.box h2{font-size:1.05rem;padding-inline:16px;margin-bottom:10px}
 <main>
   <nav class="tabs" aria-label="Secciones">
     <button class="tabbtn" id="tab-tiempo" type="button" aria-current="page">Tiempo</button>
-    <button class="tabbtn" id="tab-playas" type="button">Playas con niños</button>
+    <button class="tabbtn" id="tab-playas" type="button">Playas</button>
+    <button class="tabbtn" id="tab-ajustes" type="button">Ajustes</button>
   </nav>
   <div id="view-tiempo" class="view">
   <div class="search">
@@ -230,13 +235,27 @@ section.box h2{font-size:1.05rem;padding-inline:16px;margin-bottom:10px}
     <div id="results" class="results" hidden role="listbox"></div>
   </div>
   <div class="opts">
-    <label><input type="checkbox" id="auto"> Abrir siempre con mi ubicación</label>
     <p id="note" class="note" role="status" hidden></p>
   </div>
   <div id="favbar" class="favbar" hidden></div>
   <div id="app"><p class="loading">Cargando previsión…</p></div>
   </div>
   <div id="view-playas" class="view" hidden></div>
+  <div id="view-ajustes" class="view" hidden>
+    <section class="box">
+      <h2>Unidad de temperatura</h2>
+      <p class="hint">Se aplica a toda la app. El widget del móvil sigue el ajuste de temperatura de Android.</p>
+      <div class="chips setrow" role="group" aria-label="Unidad de temperatura">
+        <button class="chip" type="button" data-unit="C" aria-pressed="true">Celsius (°C)</button>
+        <button class="chip" type="button" data-unit="F" aria-pressed="false">Fahrenheit (°F)</button>
+      </div>
+    </section>
+    <section class="box">
+      <h2>Al abrir la app</h2>
+      <label class="setcheck"><input type="checkbox" id="auto"> Mostrar el tiempo de mi ubicación actual</label>
+      <p class="hint sethint">Si no das permiso de ubicación o no se encuentra, se muestra tu ciudad predeterminada.</p>
+    </section>
+  </div>
   <p class="foot">Datos de <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a></p>
 </main>
 
@@ -308,6 +327,11 @@ function icon(code,isDay=1){
 const DIRS = ["N","NE","E","SE","S","SO","O","NO"];
 const dirText = d => DIRS[Math.round(d/45)%8];
 const r = n => Math.round(n);
+/* Unidad de temperatura (Ajustes): los datos llegan siempre en °C y se convierten al mostrarlos */
+const UKEY = "tiempo.unidad";
+let unitF = false;
+try{ unitF = localStorage.getItem(UKEY) === "F"; }catch(e){}
+const T = n => Math.round(unitF ? n*1.8+32 : n);
 const g = (arr,k) => (arr && arr[k]!=null) ? arr[k] : null;
 const f1 = n => n.toFixed(1).replace(".",",");
 const uvWord = u => u<3 ? "Bajo" : u<6 ? "Moderado" : u<8 ? "Alto" : u<11 ? "Muy alto" : "Extremo";
@@ -370,7 +394,7 @@ function render(c, d){
   let start = h.time.findIndex(t => t.slice(0,13) >= nowKey); if(start<0) start = 0;
   const hourCell = (i, label, cls) => {
     const p = h.precipitation_probability[i];
-    return `<button type="button" class="hour ${cls||""}" data-k="${i}" aria-pressed="false" aria-label="${label}, ${r(h.temperature_2m[i])} grados, ${esc(info(h.weather_code[i])[0])}"><span class="t num">${label}</span>${icon(h.weather_code[i],h.is_day[i])}<span class="d num">${r(h.temperature_2m[i])}°</span><span class="p num">${p>=20?p+"%":""}</span></button>`;
+    return `<button type="button" class="hour ${cls||""}" data-k="${i}" aria-pressed="false" aria-label="${label}, ${T(h.temperature_2m[i])} grados, ${esc(info(h.weather_code[i])[0])}"><span class="t num">${label}</span>${icon(h.weather_code[i],h.is_day[i])}<span class="d num">${T(h.temperature_2m[i])}°</span><span class="p num">${p>=20?p+"%":""}</span></button>`;
   };
   let hoursHtml = "";
   for(let i=start;i<Math.min(start+24,h.time.length);i++){
@@ -386,7 +410,7 @@ function render(c, d){
     const pp = dl.precipitation_probability_max[i], mm = dl.precipitation_sum[i];
     const rainTxt = (pp>=20 || mm>=0.5) ? `<span class="rain num">${pp!=null?pp+"% de lluvia":""}${mm>=0.1?" · "+mm.toFixed(1).replace(".",",")+" mm":""}</span>` : "";
     const chev = '<svg class="chev" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 6l5 5 5-5" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-    daysHtml += `<li class="day-item"><button class="day" type="button" aria-expanded="false" aria-controls="det-${i}" data-i="${i}"><span class="name">${esc(dayName(t,i))}</span>${icon(dl.weather_code[i],1)}<span class="lo num">${r(lo)}°</span><span class="range"><i style="left:${left}%;width:${width}%"></i></span><span class="hi num">${r(hi)}°</span>${chev}${rainTxt}</button><div class="day-detail" id="det-${i}" hidden></div></li>`;
+    daysHtml += `<li class="day-item"><button class="day" type="button" aria-expanded="false" aria-controls="det-${i}" data-i="${i}"><span class="name">${esc(dayName(t,i))}</span>${icon(dl.weather_code[i],1)}<span class="lo num">${T(lo)}°</span><span class="range"><i style="left:${left}%;width:${width}%"></i></span><span class="hi num">${T(hi)}°</span>${chev}${rainTxt}</button><div class="day-detail" id="det-${i}" hidden></div></li>`;
   });
 
   app.innerHTML = `
@@ -401,9 +425,9 @@ function render(c, d){
     <div class="now">
       ${icon(cur.weather_code, cur.is_day)}
       <div>
-        <div class="temp num">${r(cur.temperature_2m)}°</div>
+        <div class="temp num">${T(cur.temperature_2m)}°</div>
         <div class="desc">${esc(desc)}</div>
-        <div class="feels num">Sensación ${r(cur.apparent_temperature)}° · Máx ${r(dl.temperature_2m_max[0])}° / Mín ${r(dl.temperature_2m_min[0])}°</div>
+        <div class="feels num">Sensación ${T(cur.apparent_temperature)}° · Máx ${T(dl.temperature_2m_max[0])}° / Mín ${T(dl.temperature_2m_min[0])}°</div>
       </div>
     </div>
     <div class="stats">
@@ -451,10 +475,10 @@ function render(c, d){
     if(feel!=null && feel<=5) notes.push("Hace frío, abrígate.");
     else if(feel!=null && feel>=30) notes.push("Mucho calor: hidrátate.");
     if(vis!=null && vis<1000) notes.push("Poca visibilidad.");
-    const summary = (info(code)[0] + (temp!=null ? ", "+r(temp)+"°" : "") + ". " + notes.slice(0,2).join(" ")).trim();
+    const summary = (info(code)[0] + (temp!=null ? ", "+T(temp)+"°" : "") + ". " + notes.slice(0,2).join(" ")).trim();
     const weekday = new Date(h.time[k].slice(0,10)+"T12:00:00").toLocaleDateString("es-ES",{weekday:"long"});
     const main = [
-      stat("Sensación", feel!=null ? r(feel)+"°" : null, temp!=null ? "Real "+r(temp)+"°" : ""),
+      stat("Sensación", feel!=null ? T(feel)+"°" : null, temp!=null ? "Real "+T(temp)+"°" : ""),
       stat("Lluvia", mm!=null ? f1(mm)+" mm" : null, pp!=null ? "Prob. "+pp+"%" : ""),
       stat("Viento", ws!=null ? r(ws)+" km/h"+(wd!=null ? " "+dirText(wd) : "") : null, gu!=null ? "Rachas "+r(gu)+" km/h" : ""),
       stat("Humedad", hum!=null ? r(hum)+"%" : null),
@@ -464,7 +488,7 @@ function render(c, d){
     const more = [
       stat("Presión", pr!=null ? r(pr)+" hPa" : null),
       stat("Visibilidad", vis!=null ? (vis>=10000 ? r(vis/1000) : f1(vis/1000))+" km" : null),
-      stat("Punto de rocío", dew!=null ? r(dew)+"°" : null),
+      stat("Punto de rocío", dew!=null ? T(dew)+"°" : null),
       (sn!=null && sn>0) ? stat("Nieve", f1(sn)+" cm") : ""
     ].join("");
     return `<div class="hp-head">${esc(weekday)} ${h.time[k].slice(11,16)}</div><p class="hp-sum">${esc(summary)}</p><div class="hgrid">${main}</div><details class="more"${moreOpen?" open":""}><summary>Más detalles</summary><div class="hgrid">${more}</div></details>`;
@@ -560,7 +584,7 @@ document.addEventListener("keydown", e => { if(e.key==="Escape") hideResults(); 
 const MKEY = "tiempo.modo";
 const locBtn = $("loc"), autoBox = $("auto"), noteEl = $("note");
 let userPicked = false;
-function getMode(){ try{ return localStorage.getItem(MKEY) || "fija"; }catch(e){ return "fija"; } }
+function getMode(){ try{ return localStorage.getItem(MKEY) || "gps"; }catch(e){ return "gps"; } }
 function setMode(m){ try{ localStorage.setItem(MKEY, m); }catch(e){} }
 function showNote(t){ noteEl.textContent = t; noteEl.hidden = !t; }
 
@@ -603,7 +627,7 @@ locBtn.addEventListener("click", () => { userPicked = true; locate(false); });
 autoBox.checked = getMode() === "gps";
 autoBox.addEventListener("change", () => {
   setMode(autoBox.checked ? "gps" : "fija");
-  if(autoBox.checked){ userPicked = true; locate(false); } else showNote("");
+  if(autoBox.checked){ userPicked = true; showTab("tiempo"); locate(false); } else showNote("");
 });
 
 /* ---------- Playas de Asturias con niños ---------- */
@@ -983,7 +1007,7 @@ function renderBeaches(){
           : "")
         + (x.b.tide ? (tevs.length ? " " : "")+"Esta playa va mejor con "+x.b.tide+": "+x.b.tideWhy : "");
       const detail = `<p class="bnote">${esc(x.b.note)}</p>${tideNote ? `<p class="bnote">${esc(tideNote)}</p>` : ""}<div class="hgrid">${[
-        stat("Temperatura", x.temp != null ? r(x.temp)+"°" : null),
+        stat("Temperatura", x.temp != null ? T(x.temp)+"°" : null),
         stat("Lluvia", f1(x.rain)+" mm"),
         stat("UV máx.", x.uv != null ? f1(x.uv) : null, x.uv != null ? uvWord(x.uv) : ""),
         stat("Viento", r(x.wind)+" km/h "+dirText(x.dir), KIND[x.kind]),
@@ -1033,21 +1057,55 @@ pv.addEventListener("click", e => {
 });
 
 /* ---------- Pestañas ---------- */
-const tabT = $("tab-tiempo"), tabP = $("tab-playas"), viewT = $("view-tiempo");
+const TABS = {tiempo:[$("tab-tiempo"), $("view-tiempo")], playas:[$("tab-playas"), pv], ajustes:[$("tab-ajustes"), $("view-ajustes")]};
 function showTab(name){
-  const pl = name === "playas";
-  (pl ? tabT : tabP).removeAttribute("aria-current");
-  (pl ? tabP : tabT).setAttribute("aria-current","page");
-  viewT.hidden = pl; pv.hidden = !pl;
-  try{ history.replaceState(null, "", pl ? "#playas" : location.pathname + location.search); }catch(e){}
-  if(pl) initBeaches();
+  if(!TABS[name]) name = "tiempo";
+  for(const [k,[btn,view]] of Object.entries(TABS)){
+    if(k === name) btn.setAttribute("aria-current","page"); else btn.removeAttribute("aria-current");
+    view.hidden = k !== name;
+  }
+  try{ history.replaceState(null, "", name === "tiempo" ? location.pathname : "#"+name); }catch(e){}
+  if(name === "playas") initBeaches();
 }
-tabT.addEventListener("click", () => showTab("tiempo"));
-tabP.addEventListener("click", () => showTab("playas"));
+for(const k of Object.keys(TABS)) TABS[k][0].addEventListener("click", () => showTab(k));
 
-loadForecast(defaultCity);
-if(getMode() === "gps") locate(true);
-if(location.hash === "#playas") showTab("playas");
+/* ---------- Ajustes: unidad de temperatura ---------- */
+const unitBtns = document.querySelectorAll("[data-unit]");
+function paintUnit(){ unitBtns.forEach(b => b.setAttribute("aria-pressed", String((b.dataset.unit === "F") === unitF))); }
+unitBtns.forEach(b => b.addEventListener("click", () => {
+  const f = b.dataset.unit === "F";
+  if(f === unitF) return;
+  unitF = f;
+  try{ localStorage.setItem(UKEY, f ? "F" : "C"); }catch(e){}
+  paintUnit();
+  loadForecast(current);
+  if(pb.data) renderBeaches();
+}));
+paintUnit();
+
+/* ---------- Arranque ----------
+   Con ?lat=..&lon=..&name=.. (por ejemplo, desde el widget del móvil) abre esa ciudad.
+   Si no, la ubicación actual (si está activado y hay permiso) y, mientras tanto o si falla, la predeterminada. */
+function linkedCity(){
+  try{
+    const sp = new URLSearchParams(location.search);
+    const lat = parseFloat(sp.get("lat")), lon = parseFloat(sp.get("lon"));
+    if(!isFinite(lat) || !isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    const name = (sp.get("name") || "").trim().slice(0, 80) || "Ubicación";
+    return {name, admin1:"", country:(sp.get("country") || "").trim().slice(0, 60), latitude:+lat.toFixed(4), longitude:+lon.toFixed(4)};
+  }catch(e){ return null; }
+}
+const linked = linkedCity();
+if(linked){
+  userPicked = true;
+  loadForecast(linked);
+  try{ history.replaceState(null, "", location.pathname + location.hash); }catch(e){}
+}else{
+  loadForecast(defaultCity);
+  if(getMode() === "gps") locate(true);
+}
+const startTab = location.hash.slice(1);
+if(TABS[startTab] && startTab !== "tiempo") showTab(startTab);
 
 /* ---------- App instalable: service worker ---------- */
 if("serviceWorker" in navigator && location.protocol.indexOf("http")===0){
